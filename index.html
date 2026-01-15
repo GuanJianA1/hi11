@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Study Mission - 你的AI学习助手</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: #f1f5f9; }
+        .mission-card { background: #1e293b; border: 1px solid #334155; transition: all 0.2s; }
+        .mission-card:hover { border-color: #3b82f6; transform: translateY(-2px); }
+        .completed { opacity: 0.5; text-decoration: line-through; border-color: #10b981 !important; }
+    </script>
+</head>
+<body class="min-h-screen p-4 md:p-8">
+    <div class="max-w-2xl mx-auto">
+        <header class="text-center mb-10">
+            <h1 class="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400 mb-2">Study Mission</h1>
+            <p class="text-slate-400">输入目标，让 AI 为你定制 30 天计划</p>
+        </header>
+
+        <div class="bg-slate-800 p-6 rounded-2xl shadow-xl border border-slate-700 mb-8">
+            <input id="goalInput" type="text" placeholder="例如：30天学会Python编程" 
+                   class="w-full bg-slate-900 border border-slate-700 p-4 rounded-xl mb-4 focus:ring-2 ring-blue-500 outline-none text-white">
+            <button onclick="startMission()" id="btn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl shadow-lg transition duration-200">
+                开始我的 Mission
+            </button>
+        </div>
+
+        <div id="loading" class="hidden text-center py-10">
+            <div class="inline-block animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-blue-500 mb-2"></div>
+            <p class="text-blue-400">AI 正在疯狂拆解任务中...</p>
+        </div>
+
+        <div id="missionList" class="space-y-4"></div>
+    </div>
+
+    <script>
+        const WORKER_URL = 'https://study-mission.pubgpro5075.workers.dev/api/generate';
+
+        // 页面加载时检查是否有旧进度
+        window.onload = () => {
+            const savedPlan = localStorage.getItem('current_plan');
+            if (savedPlan) {
+                renderTasks(JSON.parse(savedPlan));
+                loadProgress();
+            }
+        };
+
+        async function startMission() {
+            const goal = document.getElementById('goalInput').value;
+            const btn = document.getElementById('btn');
+            const list = document.getElementById('missionList');
+            const loading = document.getElementById('loading');
+
+            if (!goal) return alert('请先输入你的学习目标');
+
+            btn.disabled = true;
+            loading.classList.remove('hidden');
+            list.innerHTML = '';
+
+            try {
+                const response = await fetch(WORKER_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ goal: goal })
+                });
+
+                if (!response.ok) throw new Error('后端响应错误');
+                
+                const tasks = await response.json();
+                localStorage.setItem('current_plan', JSON.stringify(tasks));
+                localStorage.removeItem('mission_progress'); // 新计划重置进度
+                
+                renderTasks(tasks);
+            } catch (error) {
+                console.error(error);
+                alert('生成失败，请确认你的 Worker 已经部署并配置了 API Key');
+            } finally {
+                btn.disabled = false;
+                loading.classList.add('hidden');
+            }
+        }
+
+        function renderTasks(tasks) {
+            const list = document.getElementById('missionList');
+            list.innerHTML = '';
+            tasks.forEach((item, index) => {
+                const card = document.createElement('div');
+                card.id = `card-${index}`;
+                card.className = 'mission-card p-5 rounded-xl flex items-center gap-4';
+                card.innerHTML = `
+                    <div class="bg-blue-900/30 text-blue-400 w-10 h-10 rounded-lg flex items-center justify-center font-bold shrink-0">D${item.day}</div>
+                    <div class="flex-1 text-slate-300 font-medium">${item.task}</div>
+                    <input type="checkbox" onchange="saveProgress(${index})" class="w-6 h-6 rounded border-slate-700 text-blue-600 focus:ring-blue-500 cursor-pointer">
+                `;
+                list.appendChild(card);
+            });
+        }
+
+        // 保存勾选状态
+        function saveProgress() {
+            const checkboxes = document.querySelectorAll('input[type="checkbox"]');
+            const status = Array.from(checkboxes).map(cb => cb.checked);
+            localStorage.setItem('mission_progress', JSON.stringify(status));
+            
+            // 给完成的行加样式
+            checkboxes.forEach((cb, i) => {
+                const card = document.getElementById(`card-${i}`);
+                if(cb.checked) card.classList.add('completed');
+                else card.classList.remove('completed');
+            });
+        }
+
+        // 加载勾选状态
+        function loadProgress() {
+            const saved = localStorage.getItem('mission_progress');
+            if (saved) {
+                const status = JSON.parse(saved);
+                const checkboxes = document.querySelectorAll('input[type="checkbox"]');
+                checkboxes.forEach((cb, i) => {
+                    if(status[i]) {
+                        cb.checked = true;
+                        document.getElementById(`card-${i}`).classList.add('completed');
+                    }
+                });
+            }
+        }
+    </script>
+</body>
+</html>
